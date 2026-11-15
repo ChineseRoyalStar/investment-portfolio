@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>投资组合配置计算器</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #2563eb;
+    --ok: #16a34a;
+    --warn: #dc2626;
+    --radius: 14px;
+    --shadow: 0 1px 3px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    padding: 32px 16px 64px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  header.page { margin-bottom: 24px; }
+  header.page h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+  header.page p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 22px 24px;
+    margin-bottom: 20px;
+    border: 1px solid var(--line);
+  }
+  .card h2 {
+    font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px;
+  }
+  .card .sub { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+
+  .basics { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 13px; color: var(--muted); font-weight: 600; }
+  input[type="number"], select {
+    font: inherit; color: var(--ink);
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  input[type="number"]:focus, select:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+  }
+  input.total { font-size: 20px; font-weight: 700; min-width: 240px; }
+  input.pct { width: 110px; text-align: right; }
+  input.weight { width: 65px; text-align: right; }
+  input.holding { width: 130px; text-align: right; }
+  td.diff { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 11px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); text-transform: none; font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  tfoot td { font-weight: 700; background: #fafbfe; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; vertical-align: middle; }
+  .class-name { font-weight: 600; }
+  .class-detail { color: var(--muted); font-size: 12px; }
+  .amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pctcell { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+  .sumflag { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .sumflag.ok { color: var(--ok); background: rgba(22,163,74,.1); }
+  .sumflag.warn { color: var(--warn); background: rgba(220,38,38,.1); }
+
+  .bar { display: flex; height: 26px; border-radius: 8px; overflow: hidden; margin-top: 18px; background: #eef1f6; }
+  .bar span { height: 100%; transition: width .25s ease; }
+  .bar .rest { background: repeating-linear-gradient(45deg,#e5e7eb,#e5e7eb 6px,#dfe3ea 6px,#dfe3ea 12px); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; }
+
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 10px; padding: 9px 16px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); font-weight: 600;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  button:hover { background: #f7f9fc; border-color: #d6dbe4; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #1d4ed8; }
+
+  .equity-head {
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    background: #eff5ff; border: 1px solid #d6e4ff; color: #1e40af;
+    padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 14px;
+  }
+  .equity-head b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  .index { color: var(--muted); font-variant-numeric: tabular-nums; width: 28px; }
+  .code { color: var(--muted); font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  .addfund { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line); }
+  .addfund input[type="text"] { font: inherit; color: var(--ink); padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .addfund input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  #newFundName { flex: 1 1 220px; }
+  #newFundCode { width: 120px; }
+  #newFundWeight { width: 110px; text-align: right; }
+  th.ops, td.ops { text-align: center; white-space: nowrap; }
+  td.handle { cursor: grab; user-select: none; }
+  td.handle:active { cursor: grabbing; }
+  td.handle .grip { color: #b9c0cc; margin-right: 7px; font-size: 12px; }
+  tr.dragging { opacity: .45; }
+  tr.drop-target td { background: #eaf2ff; box-shadow: inset 0 2px 0 var(--accent); }
+  button.icon { padding: 2px 9px; margin-left: 4px; border-radius: 8px; font-size: 13px; line-height: 1.5; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--muted); }
+  button.icon:first-child { margin-left: 0; }
+  button.icon:hover { background: #f2f5fa; color: var(--ink); border-color: #d6dbe4; }
+  button.icon.danger:hover { background: #fdecec; color: var(--warn); border-color: #f3c1c1; }
+  button.icon:disabled { opacity: .35; cursor: default; background: #fff; color: var(--muted); border-color: var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <h1>投资组合配置计算器</h1>
+    <p>填入总资产与各类资产比例，自动计算各类资产数额；权益类再按各基金输入值换算比例，计算每只基金的数额。</p>
+  </header>
+
+  <!-- 基础输入 -->
+  <section class="card">
+    <h2>基础设置</h2>
+    <p class="sub">金额显式携带货币（ISO 4217）。</p>
+    <div class="basics">
+      <div class="field">
+        <label for="totalAssets">总资产</label>
+        <input id="totalAssets" class="total" type="number" min="0" step="1000" value="1000000" />
+      </div>
+      <div class="field">
+        <label for="currency">货币</label>
+        <select id="currency">
+          <option value="CNY" selected>CNY 人民币</option>
+          <option value="USD">USD 美元</option>
+          <option value="HKD">HKD 港币</option>
+        </select>
+      </div>
+      <div class="toolbar" style="margin-left:auto">
+        <button id="resetBtn">恢复示例默认值</button>
+        <button id="clearBtn">清空</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 资产类别配置 -->
+  <section class="card">
+    <h2>资产类别配置</h2>
+    <p class="sub">填入各类资产占总资产的比例（%），数额 = 总资产 × 比例。</p>
+    <table id="classTable">
+      <thead>
+        <tr>
+          <th>资产类别</th>
+          <th class="num">比例 (%)</th>
+          <th class="num">数额</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+      <tfoot>
+        <tr>
+          <td>合计 <span id="sumFlag" class="sumflag ok" style="margin-left:8px">100%</span></td>
+          <td class="num" id="classPctSum">—</td>
+          <td class="num amount" id="classAmtSum">—</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="bar" id="bar"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <!-- 权益类基金明细 -->
+  <section class="card">
+    <h2>权益类资产明细（基金）</h2>
+    <p class="sub">为每只基金填入数值（权重），系统按「该基金数值 ÷ 全部基金数值之和」换算比例，再乘以权益类资产总额得到预计数额；差额 = 预计数额 − 当前持仓。</p>
+    <div class="equity-head">
+      权益类资产总额：<b id="equityAmount">—</b>
+      <span id="equityPctLabel" style="color:#3b6fd4">（占总资产 —）</span>
+    </div>
+    <table id="fundTable">
+      <thead>
+        <tr>
+          <th class="index">#</th>
+          <th>基金名称</th>
+          <th>代码</th>
+          <th class="num">输入数值</th>
+          <th class="num">换算比例</th>
+          <th class="num">预计数额</th>
+          <th class="num">当前持仓</th>
+          <th class="num">差额</th>
+          <th class="ops">操作</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+      <tfoot>
+        <tr>
+          <td></td>
+          <td>合计</td>
+          <td></td>
+          <td class="num" id="fundValSum">—</td>
+          <td class="num" id="fundPctSum">—</td>
+          <td class="num amount" id="fundAmtSum">—</td>
+          <td class="num" id="fundHoldSum">—</td>
+          <td class="num" id="fundDiffSum">—</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="addfund">
+      <input id="newFundName" type="text" placeholder="新基金名称（必填）" />
+      <input id="newFundCode" type="text" placeholder="代码（可选）" />
+      <input id="newFundWeight" type="number" min="0" step="1" value="10" />
+      <button id="addFundBtn" class="primary">添加基金</button>
+    </div>
+    <p class="note">说明：数额四舍五入到小数点后 2 位，明细数额之和可能与权益类总额相差 1 个最小单位（舍入误差）。本页面为估算工具，不构成投资建议。</p>
+  </section>
+
+  <!-- 保存与导出 -->
+  <section class="card">
+    <h2>保存与导出</h2>
+    <p class="sub">将当前计算结果保存到本地文件，或保存到浏览器以便下次打开自动恢复。</p>
+    <div class="toolbar">
+      <button id="exportJson" class="primary">导出 JSON</button>
+      <button id="exportCsv">导出 CSV</button>
+      <button id="saveLocal">保存到浏览器</button>
+      <button id="clearLocal">清除浏览器保存</button>
+    </div>
+    <p class="note" id="saveStatus">尚未保存到浏览器。</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ASSET_CLASSES = [
+    { key: "equity", name: "权益类资产",       detail: "股票型 / 权益类基金", color: "#3b82f6", def: 50 },
+    { key: "ltfi",   name: "长期固收",         detail: "长期债券、分红险",     color: "#10b981", def: 20 },
+    { key: "cash",   name: "现金 + 短期固收",  detail: "货币基金、短债",       color: "#f59e0b", def: 20 },
+    { key: "nocp",   name: "无交易对手方资产", detail: "黄金、比特币",         color: "#8b5cf6", def: 10 }
+  ];
+
+  var FUNDS = [
+    { name: "易方达沪深300ETF联接C", code: "007339" },
+    { name: "易方达恒生港股通高股息低波动ETF", code: "021458" },
+    { name: "富国红利精选混合(QDII)人民币", code: "009108" },
+    { name: "富国全球科技互联网(QDII)A", code: "100055" },
+    { name: "易方达恒生科技ETF联接(QDII)A", code: "013308" },
+    { name: "易方达科创50ETF联接A", code: "011608" },
+    { name: "易方达恒生港股通创新药ETF联接C", code: "024329" },
+    { name: "创金合信全球芯片产业股票(QDII)C", code: "017654" },
+    { name: "富国全球消费精选混合(QDII)人民币E", code: "022170" }
+  ];
+  var fundList = FUNDS.map(function (f) { return { name: f.name, code: f.code }; });
+
+  var FUND_DEFAULT = 10;
+
+  var totalInput = document.getElementById("totalAssets");
+  var currencySel = document.getElementById("currency");
+  var classBody = document.querySelector("#classTable tbody");
+  var fundBody = document.querySelector("#fundTable tbody");
+  var bar = document.getElementById("bar");
+  var legend = document.getElementById("legend");
+
+  var classInputs = {};
+  var fundInputs = {};
+  var fundHoldInputs = {};
+
+  function money(n) {
+    var cur = currencySel.value;
+    var v = isFinite(n) ? n : 0;
+    return cur + " " + v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function pct(n) {
+    return (isFinite(n) ? n : 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+  }
+  function num(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
+
+  // 构建资产类别行
+  ASSET_CLASSES.forEach(function (c) {
+    var tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td><span class="dot" style="background:' + c.color + '"></span>' +
+      '<span class="class-name">' + c.name + '</span><br>' +
+      '<span class="class-detail" style="margin-left:18px">' + c.detail + '</span></td>' +
+      '<td class="num"><input class="pct" type="number" min="0" step="0.1" value="' + c.def + '" data-key="' + c.key + '"></td>' +
+      '<td class="num amount" data-amt="' + c.key + '">—</td>';
+    classBody.appendChild(tr);
+    classInputs[c.key] = tr.querySelector("input");
+  });
+
+  // 构建基金行
+  function renderFundRows() {
+    fundBody.innerHTML = "";
+    fundInputs = {};
+    fundHoldInputs = {};
+    fundList.forEach(function (f, i) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        '<td class="index handle" draggable="true" data-i="' + i + '" title="拖动排序"><span class="grip">⠿</span>' + (i + 1) + '</td>' +
+        '<td>' + f.name + '</td>' +
+        '<td class="code">' + f.code + '</td>' +
+        '<td class="num"><input class="weight" type="number" min="0" step="1" value="' + FUND_DEFAULT + '" data-idx="' + i + '"></td>' +
+        '<td class="num pctcell" data-fpct="' + i + '">—</td>' +
+        '<td class="num amount" data-famt="' + i + '">—</td>' +
+        '<td class="num"><input class="holding" type="number" step="0.01" value="0" data-hold="' + i + '"></td>' +
+        '<td class="num diff" data-diff="' + i + '">—</td>' +
+        '<td class="ops">' +
+          '<button class="icon danger" data-op="del" data-i="' + i + '" title="删除">✕</button>' +
+        '</td>';
+      fundBody.appendChild(tr);
+      fundInputs[i] = tr.querySelector("input.weight");
+      fundHoldInputs[i] = tr.querySelector("input.holding");
+    });
+  }
+
+  // 图例
+  ASSET_CLASSES.forEach(function (c) {
+    var s = document.createElement("span");
+    s.innerHTML = '<i style="background:' + c.color + '"></i>' + c.name;
+    legend.appendChild(s);
+  });
+
+  function recalc() {
+    var total = num(totalInput.value);
+
+    // 资产类别
+    var sumPct = 0, sumAmt = 0, equityAmt = 0, equityPct = 0;
+    var segs = [];
+    ASSET_CLASSES.forEach(function (c) {
+      var p = num(classInputs[c.key].value);
+      var amt = total * p / 100;
+      sumPct += p; sumAmt += amt;
+      if (c.key === "equity") { equityAmt = amt; equityPct = p; }
+      document.querySelector('[data-amt="' + c.key + '"]').textContent = money(amt);
+      segs.push({ color: c.color, pct: p, name: c.name });
+    });
+
+    document.getElementById("classPctSum").textContent = pct(sumPct);
+    document.getElementById("classAmtSum").textContent = money(sumAmt);
+
+    var flag = document.getElementById("sumFlag");
+    var rounded = Math.round(sumPct * 100) / 100;
+    if (Math.abs(rounded - 100) < 0.005) {
+      flag.className = "sumflag ok"; flag.textContent = "100% ✓";
+    } else {
+      flag.className = "sumflag warn"; flag.textContent = "≠100% (" + pct(sumPct) + ")";
+    }
+
+    // 堆叠条
+    var denom = sumPct > 100 ? sumPct : 100;
+    bar.innerHTML = "";
+    segs.forEach(function (s) {
+      var el = document.createElement("span");
+      el.style.background = s.color;
+      el.style.width = (s.pct / denom * 100) + "%";
+      el.title = s.name + " " + pct(s.pct);
+      bar.appendChild(el);
+    });
+    if (sumPct < 100) {
+      var rest = document.createElement("span");
+      rest.className = "rest";
+      rest.style.width = ((100 - sumPct) / denom * 100) + "%";
+      rest.title = "未配置 " + pct(100 - sumPct);
+      bar.appendChild(rest);
+    }
+
+    // 权益类头部
+    document.getElementById("equityAmount").textContent = money(equityAmt);
+    document.getElementById("equityPctLabel").textContent = "（占总资产 " + pct(equityPct) + "）";
+
+    // 基金明细
+    var vals = [], valSum = 0;
+    fundList.forEach(function (_, i) { var v = num(fundInputs[i] ? fundInputs[i].value : 0); vals.push(v); valSum += v; });
+    var fundAmtTotal = 0, holdTotal = 0, diffTotal = 0;
+    fundList.forEach(function (_, i) {
+      var ratio = valSum > 0 ? vals[i] / valSum : 0;
+      var amt = equityAmt * ratio;
+      var hold = num(fundHoldInputs[i] ? fundHoldInputs[i].value : 0);
+      var diff = amt - hold;
+      fundAmtTotal += amt;
+      holdTotal += hold;
+      diffTotal += diff;
+      document.querySelector('[data-fpct="' + i + '"]').textContent = pct(ratio * 100);
+      document.querySelector('[data-famt="' + i + '"]').textContent = money(amt);
+      document.querySelector('[data-diff="' + i + '"]').textContent = money(diff);
+    });
+    document.getElementById("fundValSum").textContent = valSum.toLocaleString("zh-CN");
+    document.getElementById("fundPctSum").textContent = valSum > 0 ? "100.00%" : "—";
+    document.getElementById("fundAmtSum").textContent = money(fundAmtTotal);
+    document.getElementById("fundHoldSum").textContent = money(holdTotal);
+    document.getElementById("fundDiffSum").textContent = money(diffTotal);
+  }
+
+  function setDefaults() {
+    totalInput.value = 1000000;
+    currencySel.value = "CNY";
+    ASSET_CLASSES.forEach(function (c) { classInputs[c.key].value = c.def; });
+    fundList.forEach(function (_, i) { if (fundInputs[i]) fundInputs[i].value = FUND_DEFAULT; });
+    fundList.forEach(function (_, i) { if (fundHoldInputs[i]) fundHoldInputs[i].value = 0; });
+    recalc();
+  }
+  function clearAll() {
+    totalInput.value = 0;
+    ASSET_CLASSES.forEach(function (c) { classInputs[c.key].value = 0; });
+    fundList.forEach(function (_, i) { if (fundInputs[i]) fundInputs[i].value = 0; });
+    fundList.forEach(function (_, i) { if (fundHoldInputs[i]) fundHoldInputs[i].value = 0; });
+    recalc();
+  }
+
+  function currentWeights() {
+    return fundList.map(function (_, i) { return fundInputs[i] ? fundInputs[i].value : String(FUND_DEFAULT); });
+  }
+  function currentHoldings() {
+    return fundList.map(function (_, i) { return fundHoldInputs[i] ? fundHoldInputs[i].value : "0"; });
+  }
+  function applyFundList(weights, holdings) {
+    renderFundRows();
+    weights.forEach(function (v, i) { if (fundInputs[i]) fundInputs[i].value = v; });
+    (holdings || []).forEach(function (v, i) { if (fundHoldInputs[i]) fundHoldInputs[i].value = v; });
+    recalc();
+  }
+  function addFund() {
+    var nameEl = document.getElementById("newFundName");
+    var codeEl = document.getElementById("newFundCode");
+    var wEl = document.getElementById("newFundWeight");
+    var name = nameEl.value.trim();
+    if (!name) { nameEl.focus(); return; }
+    var weights = currentWeights();
+    var holdings = currentHoldings();
+    fundList.push({ name: name, code: codeEl.value.trim() });
+    weights.push(wEl.value === "" ? String(FUND_DEFAULT) : wEl.value);
+    holdings.push("0");
+    applyFundList(weights, holdings);
+    nameEl.value = "";
+    codeEl.value = "";
+    wEl.value = String(FUND_DEFAULT);
+  }
+  function removeFund(i) {
+    if (i < 0 || i >= fundList.length) return;
+    var weights = currentWeights();
+    var holdings = currentHoldings();
+    fundList.splice(i, 1);
+    weights.splice(i, 1);
+    holdings.splice(i, 1);
+    applyFundList(weights, holdings);
+  }
+
+  // ---- 保存与导出 ----
+  var LS_KEY = "portfolio-allocation-state-v1";
+  var saveStatus = document.getElementById("saveStatus");
+
+  function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+
+  function readState() {
+    var total = num(totalInput.value);
+    var valSum = 0;
+    var vals = fundList.map(function (_, i) { var v = num(fundInputs[i].value); valSum += v; return v; });
+    var classes = ASSET_CLASSES.map(function (c) {
+      var p = num(classInputs[c.key].value);
+      return { key: c.key, name: c.name, detail: c.detail, pct: p, amount: round2(total * p / 100) };
+    });
+    var equity = classes.filter(function (c) { return c.key === "equity"; })[0];
+    var equityAmt = equity ? equity.amount : 0;
+    var funds = fundList.map(function (f, i) {
+      var ratio = valSum > 0 ? vals[i] / valSum : 0;
+      var amount = round2(equityAmt * ratio);
+      var holding = round2(num(fundHoldInputs[i] ? fundHoldInputs[i].value : 0));
+      return { index: i + 1, name: f.name, code: f.code, weight: vals[i], pct: round2(ratio * 100), amount: amount, holding: holding, diff: round2(amount - holding) };
+    });
+    return {
+      generatedAt: new Date().toISOString(),
+      currency: currencySel.value,
+      totalAssets: total,
+      assetClasses: classes,
+      equityFunds: funds
+    };
+  }
+
+  function stamp() {
+    var d = new Date();
+    function p2(x) { return String(x).padStart(2, "0"); }
+    return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+  }
+
+  function download(filename, mime, content) {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+  }
+
+  function exportJson() {
+    download("portfolio-allocation-" + stamp() + ".json", "application/json;charset=utf-8", JSON.stringify(readState(), null, 2));
+  }
+
+  function csvCell(v) {
+    var s = String(v == null ? "" : v);
+    if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportCsv() {
+    var snap = readState();
+    var lines = [];
+    lines.push(csvCell("投资组合配置计算结果"));
+    lines.push(csvCell("生成时间") + "," + csvCell(snap.generatedAt));
+    lines.push(csvCell("货币") + "," + csvCell(snap.currency));
+    lines.push(csvCell("总资产") + "," + csvCell(snap.totalAssets));
+    lines.push("");
+    lines.push([csvCell("资产类别"), csvCell("说明"), csvCell("比例(%)"), csvCell("数额")].join(","));
+    snap.assetClasses.forEach(function (c) {
+      lines.push([csvCell(c.name), csvCell(c.detail), csvCell(c.pct), csvCell(c.amount)].join(","));
+    });
+    lines.push("");
+    lines.push([csvCell("基金名称"), csvCell("代码"), csvCell("输入数值"), csvCell("换算比例(%)"), csvCell("预计数额"), csvCell("当前持仓"), csvCell("差额")].join(","));
+    snap.equityFunds.forEach(function (f) {
+      lines.push([csvCell(f.name), csvCell(f.code), csvCell(f.weight), csvCell(f.pct), csvCell(f.amount), csvCell(f.holding), csvCell(f.diff)].join(","));
+    });
+    download("portfolio-allocation-" + stamp() + ".csv", "text/csv;charset=utf-8", "\uFEFF" + lines.join("\r\n"));
+  }
+
+  function currentState() {
+    var state = {
+      savedAt: new Date().toISOString(),
+      total: totalInput.value,
+      currency: currencySel.value,
+      classPcts: {},
+      fundWeights: []
+    };
+    ASSET_CLASSES.forEach(function (c) { state.classPcts[c.key] = classInputs[c.key].value; });
+    fundList.forEach(function (_, i) { state.fundWeights.push(fundInputs[i] ? fundInputs[i].value : ""); });
+    state.fundHoldings = fundList.map(function (_, i) { return fundHoldInputs[i] ? fundHoldInputs[i].value : "0"; });
+    state.funds = fundList.map(function (f) { return { name: f.name, code: f.code }; });
+    return state;
+  }
+
+  function saveLocal() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(currentState()));
+      updateSaveStatus();
+    } catch (e) {
+      saveStatus.textContent = "保存到浏览器失败：" + e.message;
+    }
+  }
+
+  function clearLocal() {
+    try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    updateSaveStatus();
+  }
+
+  function updateSaveStatus() {
+    var raw = null;
+    try { raw = localStorage.getItem(LS_KEY); } catch (e) {}
+    if (!raw) { saveStatus.textContent = "尚未保存到浏览器。"; return; }
+    try {
+      var st = JSON.parse(raw);
+      saveStatus.textContent = "浏览器中已保存（" + new Date(st.savedAt).toLocaleString("zh-CN") + "），打开页面时自动恢复。";
+    } catch (e) {
+      saveStatus.textContent = "浏览器中已保存。";
+    }
+  }
+
+  function restoreLocal() {
+    var raw = null;
+    try { raw = localStorage.getItem(LS_KEY); } catch (e) {}
+    if (!raw) return;
+    try {
+      var st = JSON.parse(raw);
+      if (Array.isArray(st.funds) && st.funds.length) {
+        fundList = st.funds.map(function (f) { return { name: String(f.name || ""), code: String(f.code || "") }; });
+        renderFundRows();
+      }
+      if (st.total != null) totalInput.value = st.total;
+      if (st.currency) currencySel.value = st.currency;
+      ASSET_CLASSES.forEach(function (c) { if (st.classPcts && st.classPcts[c.key] != null) classInputs[c.key].value = st.classPcts[c.key]; });
+      if (st.fundWeights) fundList.forEach(function (_, i) { if (st.fundWeights[i] != null && fundInputs[i]) fundInputs[i].value = st.fundWeights[i]; });
+      if (st.fundHoldings) fundList.forEach(function (_, i) { if (st.fundHoldings[i] != null && fundHoldInputs[i]) fundHoldInputs[i].value = st.fundHoldings[i]; });
+    } catch (e) {}
+  }
+
+  document.addEventListener("input", function (e) {
+    if (e.target && e.target.matches('input[type="number"]')) recalc();
+  });
+  currencySel.addEventListener("change", recalc);
+  document.getElementById("resetBtn").addEventListener("click", setDefaults);
+  document.getElementById("clearBtn").addEventListener("click", clearAll);
+  document.getElementById("exportJson").addEventListener("click", exportJson);
+  document.getElementById("exportCsv").addEventListener("click", exportCsv);
+  document.getElementById("saveLocal").addEventListener("click", saveLocal);
+  document.getElementById("clearLocal").addEventListener("click", clearLocal);
+  document.getElementById("addFundBtn").addEventListener("click", addFund);
+  fundBody.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("button[data-op]") : null;
+    if (!btn) return;
+    if (btn.getAttribute("data-op") === "del") removeFund(parseInt(btn.getAttribute("data-i"), 10));
+  });
+
+  var dragIdx = null;
+  function clearDropTargets() {
+    fundBody.querySelectorAll("tr.drop-target").forEach(function (t) { t.classList.remove("drop-target"); });
+  }
+  fundBody.addEventListener("dragstart", function (e) {
+    var td = e.target.closest ? e.target.closest("td.handle") : null;
+    if (!td) return;
+    dragIdx = parseInt(td.getAttribute("data-i"), 10);
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", String(dragIdx)); } catch (err) {}
+    var tr = td.closest("tr");
+    if (tr) tr.classList.add("dragging");
+  });
+  fundBody.addEventListener("dragover", function (e) {
+    if (dragIdx == null) return;
+    var tr = e.target.closest ? e.target.closest("tr") : null;
+    if (!tr || !fundBody.contains(tr)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    clearDropTargets();
+    tr.classList.add("drop-target");
+  });
+  fundBody.addEventListener("drop", function (e) {
+    if (dragIdx == null) return;
+    var tr = e.target.closest ? e.target.closest("tr") : null;
+    if (!tr) return;
+    e.preventDefault();
+    var target = tr.sectionRowIndex;
+    if (target !== dragIdx && target >= 0 && target < fundList.length) {
+      var weights = currentWeights();
+      var holdings = currentHoldings();
+      var f = fundList.splice(dragIdx, 1)[0];
+      fundList.splice(target, 0, f);
+      var w = weights.splice(dragIdx, 1)[0];
+      weights.splice(target, 0, w);
+      var h = holdings.splice(dragIdx, 1)[0];
+      holdings.splice(target, 0, h);
+      applyFundList(weights, holdings);
+    }
+    dragIdx = null;
+    clearDropTargets();
+  });
+  fundBody.addEventListener("dragend", function () {
+    dragIdx = null;
+    clearDropTargets();
+    var d = fundBody.querySelector("tr.dragging");
+    if (d) d.classList.remove("dragging");
+  });
+
+  renderFundRows();
+  restoreLocal();
+  updateSaveStatus();
+  recalc();
+})();
+</script>
+</body>
+</html>

@@ -42,9 +42,9 @@ create policy "own snapshot delete" on public.portfolio_snapshots
 进入 **Settings → API**：
 
 - `Project URL`：形如 `https://abcd1234.supabase.co`
-- `Project API keys → anon public`：公开密钥，可安全嵌入前端（数据由 RLS 保护）
+- 公开密钥：新版为 `publishable`（`sb_publishable_...`），旧版为 `anon public`。可安全嵌入前端（数据由 RLS 保护）
 
-> ⚠️ 切勿把 `service_role` 密钥填入前端或提交到仓库——它会绕过 RLS。
+> ⚠️ 切勿把 `secret`（`sb_secret_...`）或旧版 `service_role` 密钥填入前端或提交到仓库——它会绕过 RLS。
 
 ## 四、填入配置并部署
 
@@ -52,7 +52,7 @@ create policy "own snapshot delete" on public.portfolio_snapshots
 
 ```js
 var SUPABASE_URL = "https://abcd1234.supabase.co";
-var SUPABASE_ANON_KEY = "你的 anon public key";
+var SUPABASE_PUBLISHABLE_KEY = "你的 publishable key（sb_publishable_...）";
 ```
 
 然后提交并推送到 `main`，GitHub Pages 会自动重新构建：

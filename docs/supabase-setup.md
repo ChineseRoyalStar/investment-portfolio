@@ -1,0 +1,83 @@
+# Supabase 云端同步接入指南
+
+配置计算器（`src/reporting/portfolio-allocation.html`）支持将当前配置保存到 [Supabase](https://supabase.com) 云端数据库，并在任意设备登录同一账号后加载。数据按用户隔离，受 Row Level Security（RLS）保护，**不会写入代码仓库**。
+
+> 隐私：云端会存储你填入的真实持仓/配置数据。请仅使用你自己创建、私有的 Supabase 项目。
+
+## 一、创建项目
+
+1. 注册/登录 Supabase，新建一个 Project（免费额度足够个人使用）。
+2. 记录项目区域；等待数据库初始化完成。
+
+## 二、创建数据表与 RLS 策略
+
+进入项目 **SQL Editor**，新建查询并执行以下 SQL：
+
+```sql
+create table if not exists public.portfolio_snapshots (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  data       jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.portfolio_snapshots enable row level security;
+
+create policy "own snapshot select" on public.portfolio_snapshots
+  for select using (auth.uid() = user_id);
+
+create policy "own snapshot insert" on public.portfolio_snapshots
+  for insert with check (auth.uid() = user_id);
+
+create policy "own snapshot update" on public.portfolio_snapshots
+  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+create policy "own snapshot delete" on public.portfolio_snapshots
+  for delete using (auth.uid() = user_id);
+```
+
+每个用户仅有一行（以 `user_id` 为主键），保存时执行 upsert 覆盖。
+
+## 三、获取 URL 与 anon key
+
+进入 **Settings → API**：
+
+- `Project URL`：形如 `https://abcd1234.supabase.co`
+- `Project API keys → anon public`：公开密钥，可安全嵌入前端（数据由 RLS 保护）
+
+> ⚠️ 切勿把 `service_role` 密钥填入前端或提交到仓库——它会绕过 RLS。
+
+## 四、填入配置并部署
+
+编辑 `src/reporting/portfolio-allocation.html` 顶部的常量：
+
+```js
+var SUPABASE_URL = "https://abcd1234.supabase.co";
+var SUPABASE_ANON_KEY = "你的 anon public key";
+```
+
+然后提交并推送到 `main`，GitHub Pages 会自动重新构建：
+
+```bash
+git add src/reporting/portfolio-allocation.html
+git commit -m "接入 Supabase 云端同步"
+git push origin main
+```
+
+## 五、（可选）关闭邮箱确认，便于即时登录
+
+默认情况下 Supabase 要求邮箱确认后才能登录。个人使用时可在
+**Authentication → Providers → Email** 关闭 “Confirm email”，这样注册后即可直接登录。
+
+同时建议在 **Authentication → URL Configuration** 把站点地址
+`https://<你的用户名>.github.io/investment-portfolio/` 加入 Site URL / Redirect URLs。
+
+## 六、使用方式
+
+1. 打开页面，在“云端同步（Supabase）”卡片填入邮箱、密码。
+2. 首次使用点击 **注册**，之后点击 **登录**。
+3. 登录后点击 **保存到云端** 上传当前配置；在其他设备登录后点击 **从云端加载** 恢复。
+4. 未配置 Supabase 或未登录时，本地保存（浏览器 localStorage）与导出/导入 JSON/CSV 仍可正常使用。
+
+## 中国大陆访问说明
+
+Supabase 项目通常可从中国大陆访问，但延迟与稳定性因区域/网络而异，不保证始终可用。若连接困难，本地保存与导出文件仍是可靠的离线兜底方案。

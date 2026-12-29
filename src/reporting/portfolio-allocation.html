@@ -47,14 +47,15 @@
   .basics { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-end; }
   .field { display: flex; flex-direction: column; gap: 6px; }
   .field label { font-size: 13px; color: var(--muted); font-weight: 600; }
-  input[type="number"], select {
+  input[type="number"], input[type="email"], input[type="password"], select {
     font: inherit; color: var(--ink);
     padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
     background: #fff; outline: none; transition: border-color .15s, box-shadow .15s;
   }
-  input[type="number"]:focus, select:focus {
+  input[type="number"]:focus, input[type="email"]:focus, input[type="password"]:focus, select:focus {
     border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12);
   }
+  input:disabled { background: #f3f4f6; color: var(--muted); cursor: not-allowed; }
   input.total { font-size: 20px; font-weight: 700; min-width: 240px; }
   input.pct { width: 110px; text-align: right; }
   input.weight { width: 65px; text-align: right; }
@@ -93,6 +94,9 @@
   button:active { transform: translateY(1px); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: #1d4ed8; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:disabled:hover { background: #fff; border-color: var(--line); }
+  button.primary:disabled:hover { background: var(--accent); border-color: var(--accent); }
 
   .equity-head {
     display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
@@ -238,11 +242,58 @@
     </div>
     <p class="note" id="saveStatus">尚未保存到浏览器。</p>
   </section>
+
+  <!-- 云端同步（Supabase） -->
+  <section class="card" id="cloudCard">
+    <h2>云端同步（Supabase）</h2>
+    <p class="sub">登录后可将当前配置保存到云端数据库，并在任意设备加载；数据按用户隔离（Row Level Security），不会写入代码仓库。</p>
+
+    <p class="note" id="cloudConfigWarn" style="display:none;color:var(--warn);font-weight:600">
+      尚未配置 Supabase：请在源码顶部填入 SUPABASE_URL 与 SUPABASE_ANON_KEY，并按 docs/supabase-setup.md 在项目中创建数据表后重新部署。
+    </p>
+
+    <div class="basics">
+      <div class="field">
+        <label for="cloudEmail">邮箱</label>
+        <input id="cloudEmail" type="email" placeholder="you@example.com" style="min-width:240px" />
+      </div>
+      <div class="field">
+        <label for="cloudPassword">密码</label>
+        <input id="cloudPassword" type="password" placeholder="至少 6 位" style="min-width:180px" />
+      </div>
+      <div class="toolbar" style="margin-left:auto">
+        <button id="cloudSignUp">注册</button>
+        <button id="cloudSignIn" class="primary">登录</button>
+        <button id="cloudSignOut" style="display:none">退出登录</button>
+      </div>
+    </div>
+    <p class="note" id="cloudUser">未登录。</p>
+
+    <div class="toolbar" style="margin-top:14px">
+      <button id="cloudSave" disabled>保存到云端</button>
+      <button id="cloudLoad" disabled>从云端加载</button>
+    </div>
+    <p class="note" id="cloudStatus"></p>
+  </section>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function () {
   "use strict";
+
+  // ==== Supabase 配置：在此填入你的项目信息后重新部署 ====
+  // 获取方式见 docs/supabase-setup.md。anon key 为公开密钥（受 RLS 保护），可安全嵌入前端；
+  // 切勿在此填入 service_role 密钥。
+  var SUPABASE_URL = "";       // 例如 https://abcd1234.supabase.co
+  var SUPABASE_ANON_KEY = "";  // Settings → API → Project API keys → anon public
+  var SUPABASE_TABLE = "portfolio_snapshots";
+  var sb = null;
+  try {
+    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+  } catch (e) { sb = null; }
 
   var ASSET_CLASSES = [
     { key: "equity", name: "权益类资产",       detail: "股票型 / 权益类基金", color: "#3b82f6", def: 50 },
@@ -609,22 +660,25 @@
     }
   }
 
+  function applyState(st) {
+    if (!st) return;
+    if (Array.isArray(st.funds) && st.funds.length) {
+      fundList = st.funds.map(function (f) { return { name: String(f.name || ""), code: String(f.code || "") }; });
+      renderFundRows();
+    }
+    if (st.total != null) totalInput.value = st.total;
+    if (st.currency) currencySel.value = st.currency;
+    ASSET_CLASSES.forEach(function (c) { if (st.classPcts && st.classPcts[c.key] != null) classInputs[c.key].value = st.classPcts[c.key]; });
+    if (st.fundWeights) fundList.forEach(function (_, i) { if (st.fundWeights[i] != null && fundInputs[i]) fundInputs[i].value = st.fundWeights[i]; });
+    if (st.fundHoldings) fundList.forEach(function (_, i) { if (st.fundHoldings[i] != null && fundHoldInputs[i]) fundHoldInputs[i].value = st.fundHoldings[i]; });
+    recalc();
+  }
+
   function restoreLocal() {
     var raw = null;
     try { raw = localStorage.getItem(LS_KEY); } catch (e) {}
     if (!raw) return;
-    try {
-      var st = JSON.parse(raw);
-      if (Array.isArray(st.funds) && st.funds.length) {
-        fundList = st.funds.map(function (f) { return { name: String(f.name || ""), code: String(f.code || "") }; });
-        renderFundRows();
-      }
-      if (st.total != null) totalInput.value = st.total;
-      if (st.currency) currencySel.value = st.currency;
-      ASSET_CLASSES.forEach(function (c) { if (st.classPcts && st.classPcts[c.key] != null) classInputs[c.key].value = st.classPcts[c.key]; });
-      if (st.fundWeights) fundList.forEach(function (_, i) { if (st.fundWeights[i] != null && fundInputs[i]) fundInputs[i].value = st.fundWeights[i]; });
-      if (st.fundHoldings) fundList.forEach(function (_, i) { if (st.fundHoldings[i] != null && fundHoldInputs[i]) fundHoldInputs[i].value = st.fundHoldings[i]; });
-    } catch (e) {}
+    try { applyState(JSON.parse(raw)); } catch (e) {}
   }
 
   document.addEventListener("input", function (e) {
@@ -695,10 +749,125 @@
     if (d) d.classList.remove("dragging");
   });
 
+  // ---- Supabase 云端同步 ----
+  var cloudEmail = document.getElementById("cloudEmail");
+  var cloudPassword = document.getElementById("cloudPassword");
+  var cloudUser = document.getElementById("cloudUser");
+  var cloudStatus = document.getElementById("cloudStatus");
+  var cloudSaveBtn = document.getElementById("cloudSave");
+  var cloudLoadBtn = document.getElementById("cloudLoad");
+  var cloudSignInBtn = document.getElementById("cloudSignIn");
+  var cloudSignUpBtn = document.getElementById("cloudSignUp");
+  var cloudSignOutBtn = document.getElementById("cloudSignOut");
+
+  function setCloudLoggedIn(user) {
+    var logged = !!user;
+    cloudSaveBtn.disabled = !logged || !sb;
+    cloudLoadBtn.disabled = !logged || !sb;
+    cloudSignInBtn.style.display = logged ? "none" : "";
+    cloudSignUpBtn.style.display = logged ? "none" : "";
+    cloudSignOutBtn.style.display = logged ? "" : "none";
+    cloudEmail.disabled = logged;
+    cloudPassword.disabled = logged;
+    cloudUser.textContent = logged ? ("已登录：" + (user.email || user.id)) : "未登录。";
+  }
+
+  function cloudInit() {
+    var warn = document.getElementById("cloudConfigWarn");
+    if (!sb) {
+      warn.style.display = "";
+      cloudEmail.disabled = true;
+      cloudPassword.disabled = true;
+      cloudSignInBtn.disabled = true;
+      cloudSignUpBtn.disabled = true;
+      cloudSaveBtn.disabled = true;
+      cloudLoadBtn.disabled = true;
+      cloudUser.textContent = "未配置 Supabase，云端同步暂不可用（本地保存/导出仍可使用）。";
+      return;
+    }
+    warn.style.display = "none";
+    sb.auth.onAuthStateChange(function (event, session) {
+      setCloudLoggedIn(session && session.user);
+    });
+    sb.auth.getSession().then(function (res) {
+      var session = res && res.data && res.data.session;
+      setCloudLoggedIn(session && session.user);
+    });
+  }
+
+  function cloudSignUp() {
+    if (!sb) return;
+    var email = cloudEmail.value.trim(), password = cloudPassword.value;
+    if (!email || !password) { cloudStatus.textContent = "请先填写邮箱与密码。"; return; }
+    cloudStatus.textContent = "注册中…";
+    sb.auth.signUp({ email: email, password: password }).then(function (res) {
+      if (res.error) { cloudStatus.textContent = "注册失败：" + res.error.message; return; }
+      if (res.data && res.data.session) {
+        cloudStatus.textContent = "注册成功，已自动登录。";
+      } else {
+        cloudStatus.textContent = "注册成功，请到邮箱完成确认后再登录（或在 Supabase 后台关闭邮箱确认）。";
+      }
+    });
+  }
+
+  function cloudSignIn() {
+    if (!sb) return;
+    var email = cloudEmail.value.trim(), password = cloudPassword.value;
+    if (!email || !password) { cloudStatus.textContent = "请先填写邮箱与密码。"; return; }
+    cloudStatus.textContent = "登录中…";
+    sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
+      if (res.error) { cloudStatus.textContent = "登录失败：" + res.error.message; return; }
+      cloudStatus.textContent = "登录成功。";
+    });
+  }
+
+  function cloudSignOut() {
+    if (!sb) return;
+    sb.auth.signOut().then(function () { cloudStatus.textContent = "已退出登录。"; });
+  }
+
+  function cloudSave() {
+    if (!sb) return;
+    cloudStatus.textContent = "保存到云端…";
+    sb.auth.getUser().then(function (res) {
+      if (res.error || !res.data || !res.data.user) { cloudStatus.textContent = "未登录，无法保存。"; return; }
+      var state = currentState();
+      return sb.from(SUPABASE_TABLE).upsert({
+        user_id: res.data.user.id,
+        data: state,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" }).then(function (r) {
+        if (r.error) { cloudStatus.textContent = "保存失败：" + r.error.message; return; }
+        cloudStatus.textContent = "已保存到云端（" + new Date(state.savedAt).toLocaleString("zh-CN") + "）。";
+      });
+    });
+  }
+
+  function cloudLoad() {
+    if (!sb) return;
+    cloudStatus.textContent = "从云端加载…";
+    sb.auth.getUser().then(function (res) {
+      if (res.error || !res.data || !res.data.user) { cloudStatus.textContent = "未登录，无法加载。"; return; }
+      return sb.from(SUPABASE_TABLE).select("data, updated_at").eq("user_id", res.data.user.id).maybeSingle().then(function (r) {
+        if (r.error) { cloudStatus.textContent = "加载失败：" + r.error.message; return; }
+        if (!r.data || !r.data.data) { cloudStatus.textContent = "云端暂无已保存的数据。"; return; }
+        applyState(r.data.data);
+        cloudStatus.textContent = "已从云端加载（" + new Date(r.data.updated_at).toLocaleString("zh-CN") + "）。";
+      });
+    });
+  }
+
+  cloudSignUpBtn.addEventListener("click", cloudSignUp);
+  cloudSignInBtn.addEventListener("click", cloudSignIn);
+  cloudSignOutBtn.addEventListener("click", cloudSignOut);
+  cloudSaveBtn.addEventListener("click", cloudSave);
+  cloudLoadBtn.addEventListener("click", cloudLoad);
+
   renderFundRows();
   restoreLocal();
   updateSaveStatus();
   recalc();
+  cloudInit();
 })();
 </script>
 </body>

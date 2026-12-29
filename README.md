@@ -34,7 +34,9 @@
 
 ## 报表与工具
 
-- [投资组合配置计算器](src/reporting/portfolio-allocation.html)：单文件网页，浏览器直接打开。填入总资产与四类资产比例，自动计算各类资产数额；权益类再按各基金输入值换算比例并计算数额。支持将结果导出为 JSON / CSV 文件，或保存到浏览器（localStorage）以便下次打开自动恢复。
+- [投资组合配置计算器](src/reporting/portfolio-allocation.html)：单文件网页，浏览器直接打开。填入总资产与四类资产比例，自动计算各类资产数额；权益类再按各基金输入值换算比例并计算数额。支持将结果导出为 JSON / CSV 文件、从 JSON 导入恢复，或保存到浏览器（localStorage）以便下次打开自动恢复。
+- 在线访问：已部署到 GitHub Pages（`https://<用户名>.github.io/investment-portfolio/`）。
+- 云端同步（可选）：计算器内置 Supabase 登录与「保存到云端 / 从云端加载」，按用户隔离（RLS）。启用步骤与建表 SQL 见 [docs/supabase-setup.md](docs/supabase-setup.md)。
 
 ## 待决策项
 

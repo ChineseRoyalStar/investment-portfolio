@@ -30,6 +30,14 @@
   var done = false;
   function go(url) { if (done) return; done = true; window.location.replace(url); }
 
+  // 邮件回跳（重置密码 / 邮箱确认等）可能落在站点根路径：
+  // 必须在创建客户端消费 hash 之前，把令牌原样转交给登录页处理。
+  var initialHash = window.location.hash || "";
+  if (/[#&](access_token|type)=/.test(initialHash)) {
+    go(LOGIN + initialHash);
+    return;
+  }
+
   var sb = null;
   try {
     if (window.supabase && window.supabase.createClient) {

@@ -71,6 +71,10 @@ git push origin main
 同时建议在 **Authentication → URL Configuration** 把站点地址
 `https://<你的用户名>.github.io/investment-portfolio/` 加入 Site URL / Redirect URLs。
 
+> 重置密码 / 确认邮件的链接若未命中 Redirect URLs 白名单，会回跳到 Site URL 根路径。
+> 站点入口（`index.html`）会自动把链接中的令牌转交登录页处理，重置密码流程不受影响。
+> 邮件链接约 1 小时有效且仅可使用一次，过期后需在登录页重新发送重置邮件。
+
 ## 六、使用方式
 
 1. 打开站点先进入[登录页](../src/reporting/login.html)：首次使用切到「注册」创建账号，之后用邮箱密码登录；登录成功后自动进入配置计算器。

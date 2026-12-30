@@ -524,6 +524,8 @@
   var SUPABASE_URL = "https://mgoeguaiefitjcmtobbh.supabase.co";
   var SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tK3h5tMFdd_LMd1A2OhFGg_FxXTWsfy";
   var APP_URL = "portfolio-allocation.html";
+  // supabase-js 消费令牌后会清掉 hash，须在任何异步操作前同步记录
+  var recoveryPending = /[#&]type=recovery/.test(window.location.hash || "");
   var sb = null;
   try {
     if (SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && window.supabase && window.supabase.createClient) {
@@ -692,20 +694,24 @@
     });
     tabLogin.disabled = true; tabRegister.disabled = true;
   } else {
-    // 已登录则直接进入；邮件确认 / 重置密码链接返回时也会带上会话
+    // 已登录则直接进入；重置密码回跳带有会话但必须先完成改密
     sb.auth.getSession().then(function (res) {
       var session = res && res.data && res.data.session;
-      if (session && !/type=recovery/.test(window.location.hash)) enterApp("已登录");
+      if (session && !recoveryPending) { enterApp("已登录"); return; }
+      if (!session && recoveryPending) {
+        showBanner("err", "重置链接已失效或已被使用，请重新发送重置邮件。");
+      }
     });
     sb.auth.onAuthStateChange(function (event, session) {
       if (event === "PASSWORD_RECOVERY") {
+        recoveryPending = true;
         entering = false;
         $("enterOverlay").classList.remove("show");
         setMode("reset");
         showBanner("info", "请设置新密码，完成后将自动进入。");
         return;
       }
-      if (event === "SIGNED_IN" && session) enterApp("登录成功");
+      if (event === "SIGNED_IN" && session && !recoveryPending) enterApp("登录成功");
     });
   }
 

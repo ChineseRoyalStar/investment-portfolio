@@ -64,7 +64,7 @@
   input:disabled { background: #f3f4f6; color: var(--muted); cursor: not-allowed; }
   input.total { font-size: 20px; font-weight: 700; min-width: 240px; }
   input.pct { width: 110px; text-align: right; }
-  input.weight { width: 65px; text-align: right; }
+  input.weight { width: 85px; text-align: right; }
   input.holding { width: 130px; text-align: right; }
   td.diff { font-variant-numeric: tabular-nums; font-weight: 600; }
 
@@ -138,6 +138,28 @@
   .table-scroll { scrollbar-width: thin; scrollbar-color: #c3cad6 #eef1f6; }
   #fundTable { min-width: 640px; }
   #fundTable th, #fundTable td { white-space: nowrap; }
+
+  .modal-mask {
+    position: fixed; inset: 0; z-index: 50; padding: 16px;
+    background: rgba(16,24,40,.45);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .modal-mask[hidden] { display: none; }
+  .modal {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: 0 12px 40px rgba(16,24,40,.22);
+    padding: 22px 24px; width: 100%; max-width: 420px;
+  }
+  .modal h3 { margin: 0 0 16px; font-size: 17px; }
+  .modal .field { margin-bottom: 14px; }
+  .modal input[type="text"] {
+    font: inherit; color: var(--ink); width: 100%;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .modal input[type="number"] { width: 100%; }
+  .modal input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -201,7 +223,7 @@
   <!-- 权益类基金明细 -->
   <section class="card">
     <h2>权益类资产明细（基金）</h2>
-    <p class="sub">为每只基金填入数值（权重），系统按「该基金数值 ÷ 全部基金数值之和」换算比例，再乘以权益类资产总额得到预计数额；差额 = 预计数额 − 当前持仓。</p>
+    <p class="sub">为每只基金填入权重，系统按「该基金权重 ÷ 全部基金权重之和」换算比例，再乘以权益类资产总额得到预计数额；差额 = 预计数额 − 当前持仓。</p>
     <div class="equity-head">
       权益类资产总额：<b id="equityAmount">—</b>
       <span id="equityPctLabel" style="color:#3b6fd4">（占总资产 —）</span>
@@ -213,7 +235,7 @@
           <th class="index">#</th>
           <th>基金名称</th>
           <th>代码</th>
-          <th class="num">输入数值</th>
+          <th class="num">权重</th>
           <th class="num">换算比例</th>
           <th class="num">预计数额</th>
           <th class="num">当前持仓</th>
@@ -240,7 +262,7 @@
     <div class="addfund">
       <input id="newFundName" type="text" placeholder="新基金名称（必填）" />
       <input id="newFundCode" type="text" placeholder="代码（可选）" />
-      <input id="newFundWeight" type="number" min="0" step="1" value="10" />
+      <input id="newFundWeight" type="number" min="0" step="0.01" value="10" />
       <button id="addFundBtn" class="primary">添加基金</button>
     </div>
     <p class="note">说明：数额四舍五入到小数点后 2 位，明细数额之和可能与权益类总额相差 1 个最小单位（舍入误差）。本页面为估算工具，不构成投资建议。</p>
@@ -263,6 +285,32 @@
     <p class="note" id="saveStatus">尚未保存到浏览器。</p>
     <p class="note" id="cloudStatus"></p>
   </section>
+</div>
+
+<div class="modal-mask" id="fundEditMask" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fundEditTitle">
+    <h3 id="fundEditTitle">编辑基金</h3>
+    <div class="field">
+      <label for="editFundName">基金名称</label>
+      <input id="editFundName" type="text" />
+    </div>
+    <div class="field">
+      <label for="editFundCode">代码</label>
+      <input id="editFundCode" type="text" />
+    </div>
+    <div class="field">
+      <label for="editFundWeight">权重</label>
+      <input id="editFundWeight" type="number" min="0" step="0.01" />
+    </div>
+    <div class="field">
+      <label for="editFundHolding">当前持仓</label>
+      <input id="editFundHolding" type="number" step="0.01" />
+    </div>
+    <div class="modal-actions">
+      <button id="editFundCancel">取消</button>
+      <button id="editFundSave" class="primary">保存</button>
+    </div>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -325,6 +373,11 @@
     return (isFinite(n) ? n : 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
   }
   function num(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
   // 构建资产类别行
   ASSET_CLASSES.forEach(function (c) {
@@ -348,14 +401,15 @@
       var tr = document.createElement("tr");
       tr.innerHTML =
         '<td class="index handle" draggable="true" data-i="' + i + '" title="拖动排序"><span class="grip">⠿</span>' + (i + 1) + '</td>' +
-        '<td>' + f.name + '</td>' +
-        '<td class="code">' + f.code + '</td>' +
-        '<td class="num"><input class="weight" type="number" min="0" step="1" value="' + FUND_DEFAULT + '" data-idx="' + i + '"></td>' +
+        '<td>' + esc(f.name) + '</td>' +
+        '<td class="code">' + esc(f.code) + '</td>' +
+        '<td class="num"><input class="weight" type="number" min="0" step="0.01" value="' + FUND_DEFAULT + '" data-idx="' + i + '"></td>' +
         '<td class="num pctcell" data-fpct="' + i + '">—</td>' +
         '<td class="num amount" data-famt="' + i + '">—</td>' +
         '<td class="num"><input class="holding" type="number" step="0.01" value="0" data-hold="' + i + '"></td>' +
         '<td class="num diff" data-diff="' + i + '">—</td>' +
         '<td class="ops">' +
+          '<button class="icon" data-op="edit" data-i="' + i + '" title="编辑">✎</button>' +
           '<button class="icon danger" data-op="del" data-i="' + i + '" title="删除">✕</button>' +
         '</td>';
       fundBody.appendChild(tr);
@@ -496,6 +550,50 @@
     applyFundList(weights, holdings);
   }
 
+  // ---- 编辑基金弹窗 ----
+  var editMask = document.getElementById("fundEditMask");
+  var editName = document.getElementById("editFundName");
+  var editCode = document.getElementById("editFundCode");
+  var editWeight = document.getElementById("editFundWeight");
+  var editHolding = document.getElementById("editFundHolding");
+  var editIdx = null;
+
+  function openFundEdit(i) {
+    if (i < 0 || i >= fundList.length) return;
+    editIdx = i;
+    editName.value = fundList[i].name;
+    editCode.value = fundList[i].code;
+    editWeight.value = fundInputs[i] ? fundInputs[i].value : String(FUND_DEFAULT);
+    editHolding.value = fundHoldInputs[i] ? fundHoldInputs[i].value : "0";
+    editMask.hidden = false;
+    editName.focus();
+    editName.select();
+  }
+  function closeFundEdit() {
+    editMask.hidden = true;
+    editIdx = null;
+  }
+  function saveFundEdit() {
+    if (editIdx == null) return;
+    var name = editName.value.trim();
+    if (!name) { editName.focus(); return; }
+    var i = editIdx;
+    var weights = currentWeights();
+    var holdings = currentHoldings();
+    fundList[i] = { name: name, code: editCode.value.trim() };
+    weights[i] = editWeight.value === "" ? String(FUND_DEFAULT) : editWeight.value;
+    holdings[i] = editHolding.value === "" ? "0" : editHolding.value;
+    closeFundEdit();
+    applyFundList(weights, holdings);
+  }
+  document.getElementById("editFundCancel").addEventListener("click", closeFundEdit);
+  document.getElementById("editFundSave").addEventListener("click", saveFundEdit);
+  editMask.addEventListener("click", function (e) { if (e.target === editMask) closeFundEdit(); });
+  editMask.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeFundEdit(); return; }
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveFundEdit(); }
+  });
+
   // ---- 保存与导出 ----
   var LS_KEY = "portfolio-allocation-state-v1";
   var saveStatus = document.getElementById("saveStatus");
@@ -567,7 +665,7 @@
       lines.push([csvCell(c.name), csvCell(c.detail), csvCell(c.pct), csvCell(c.amount)].join(","));
     });
     lines.push("");
-    lines.push([csvCell("基金名称"), csvCell("代码"), csvCell("输入数值"), csvCell("换算比例(%)"), csvCell("预计数额"), csvCell("当前持仓"), csvCell("差额")].join(","));
+    lines.push([csvCell("基金名称"), csvCell("代码"), csvCell("权重"), csvCell("换算比例(%)"), csvCell("预计数额"), csvCell("当前持仓"), csvCell("差额")].join(","));
     snap.equityFunds.forEach(function (f) {
       lines.push([csvCell(f.name), csvCell(f.code), csvCell(f.weight), csvCell(f.pct), csvCell(f.amount), csvCell(f.holding), csvCell(f.diff)].join(","));
     });
@@ -685,7 +783,10 @@
   fundBody.addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("button[data-op]") : null;
     if (!btn) return;
-    if (btn.getAttribute("data-op") === "del") removeFund(parseInt(btn.getAttribute("data-i"), 10));
+    var op = btn.getAttribute("data-op");
+    var i = parseInt(btn.getAttribute("data-i"), 10);
+    if (op === "del") removeFund(i);
+    else if (op === "edit") openFundEdit(i);
   });
 
   var dragIdx = null;

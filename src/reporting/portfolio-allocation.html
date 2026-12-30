@@ -124,6 +124,14 @@
   button.icon:hover { background: #f2f5fa; color: var(--ink); border-color: #d6dbe4; }
   button.icon.danger:hover { background: #fdecec; color: var(--warn); border-color: #f3c1c1; }
   button.icon:disabled { opacity: .35; cursor: default; background: #fff; color: var(--muted); border-color: var(--line); }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-scroll::-webkit-scrollbar { height: 8px; }
+  .table-scroll::-webkit-scrollbar-track { background: #eef1f6; border-radius: 4px; }
+  .table-scroll::-webkit-scrollbar-thumb { background: #c3cad6; border-radius: 4px; }
+  .table-scroll::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  .table-scroll { scrollbar-width: thin; scrollbar-color: #c3cad6 #eef1f6; }
+  #fundTable { min-width: 640px; }
+  #fundTable th, #fundTable td { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -161,6 +169,7 @@
   <section class="card">
     <h2>资产类别配置</h2>
     <p class="sub">填入各类资产占总资产的比例（%），数额 = 总资产 × 比例。</p>
+    <div class="table-scroll">
     <table id="classTable">
       <thead>
         <tr>
@@ -178,6 +187,7 @@
         </tr>
       </tfoot>
     </table>
+    </div>
     <div class="bar" id="bar"></div>
     <div class="legend" id="legend"></div>
   </section>
@@ -190,6 +200,7 @@
       权益类资产总额：<b id="equityAmount">—</b>
       <span id="equityPctLabel" style="color:#3b6fd4">（占总资产 —）</span>
     </div>
+    <div class="table-scroll">
     <table id="fundTable">
       <thead>
         <tr>
@@ -219,6 +230,7 @@
         </tr>
       </tfoot>
     </table>
+    </div>
     <div class="addfund">
       <input id="newFundName" type="text" placeholder="新基金名称（必填）" />
       <input id="newFundCode" type="text" placeholder="代码（可选）" />
@@ -231,48 +243,18 @@
   <!-- 保存与导出 -->
   <section class="card">
     <h2>保存与导出</h2>
-    <p class="sub">将当前计算结果导出为本地文件、从导出的 JSON 导入恢复，或保存到浏览器以便下次打开自动恢复。</p>
+    <p class="sub">登录后自动从云端恢复配置（按用户隔离，RLS）。可保存到云端同步至其他设备，或导出本地文件、保存到浏览器。</p>
     <div class="toolbar">
-      <button id="exportJson" class="primary">导出 JSON</button>
+      <button id="cloudSave" class="primary" disabled>保存到云端</button>
+      <button id="exportJson">导出 JSON</button>
       <button id="exportCsv">导出 CSV</button>
       <button id="importJson">导入 JSON</button>
       <button id="saveLocal">保存到浏览器</button>
       <button id="clearLocal">清除浏览器保存</button>
+      <button id="cloudSignOut" style="margin-left:auto;display:none">退出登录</button>
       <input id="importFile" type="file" accept="application/json,.json" style="display:none" />
     </div>
     <p class="note" id="saveStatus">尚未保存到浏览器。</p>
-  </section>
-
-  <!-- 云端同步（Supabase） -->
-  <section class="card" id="cloudCard">
-    <h2>云端同步（Supabase）</h2>
-    <p class="sub">登录后可将当前配置保存到云端数据库，并在任意设备加载；数据按用户隔离（Row Level Security），不会写入代码仓库。</p>
-
-    <p class="note" id="cloudConfigWarn" style="display:none;color:var(--warn);font-weight:600">
-      尚未配置 Supabase：请在源码顶部填入 SUPABASE_URL 与 SUPABASE_PUBLISHABLE_KEY，并按 docs/supabase-setup.md 在项目中创建数据表后重新部署。
-    </p>
-
-    <div class="basics">
-      <div class="field">
-        <label for="cloudEmail">邮箱</label>
-        <input id="cloudEmail" type="email" placeholder="you@example.com" style="min-width:240px" />
-      </div>
-      <div class="field">
-        <label for="cloudPassword">密码</label>
-        <input id="cloudPassword" type="password" placeholder="至少 6 位" style="min-width:180px" />
-      </div>
-      <div class="toolbar" style="margin-left:auto">
-        <button id="cloudSignUp">注册</button>
-        <button id="cloudSignIn" class="primary">登录</button>
-        <button id="cloudSignOut" style="display:none">退出登录</button>
-      </div>
-    </div>
-    <p class="note" id="cloudUser">未登录。</p>
-
-    <div class="toolbar" style="margin-top:14px">
-      <button id="cloudSave" disabled>保存到云端</button>
-      <button id="cloudLoad" disabled>从云端加载</button>
-    </div>
     <p class="note" id="cloudStatus"></p>
   </section>
 </div>
@@ -749,77 +731,43 @@
     if (d) d.classList.remove("dragging");
   });
 
-  // ---- Supabase 云端同步 ----
-  var cloudEmail = document.getElementById("cloudEmail");
-  var cloudPassword = document.getElementById("cloudPassword");
-  var cloudUser = document.getElementById("cloudUser");
+  // ---- Supabase 云端同步（登录后自动加载） ----
   var cloudStatus = document.getElementById("cloudStatus");
   var cloudSaveBtn = document.getElementById("cloudSave");
-  var cloudLoadBtn = document.getElementById("cloudLoad");
-  var cloudSignInBtn = document.getElementById("cloudSignIn");
-  var cloudSignUpBtn = document.getElementById("cloudSignUp");
   var cloudSignOutBtn = document.getElementById("cloudSignOut");
 
   function setCloudLoggedIn(user) {
     var logged = !!user;
     cloudSaveBtn.disabled = !logged || !sb;
-    cloudLoadBtn.disabled = !logged || !sb;
-    cloudSignInBtn.style.display = logged ? "none" : "";
-    cloudSignUpBtn.style.display = logged ? "none" : "";
     cloudSignOutBtn.style.display = logged ? "" : "none";
-    cloudEmail.disabled = logged;
-    cloudPassword.disabled = logged;
-    cloudUser.textContent = logged ? ("已登录：" + (user.email || user.id)) : "未登录。";
+    if (logged && !cloudStatus.textContent) {
+      cloudStatus.textContent = "已登录：" + (user.email || user.id) + "。";
+    }
   }
 
   function cloudInit() {
-    var warn = document.getElementById("cloudConfigWarn");
     if (!sb) {
-      warn.style.display = "";
-      cloudEmail.disabled = true;
-      cloudPassword.disabled = true;
-      cloudSignInBtn.disabled = true;
-      cloudSignUpBtn.disabled = true;
       cloudSaveBtn.disabled = true;
-      cloudLoadBtn.disabled = true;
-      cloudUser.textContent = "未配置 Supabase，云端同步暂不可用（本地保存/导出仍可使用）。";
+      cloudSignOutBtn.style.display = "none";
+      cloudStatus.textContent = "云端同步不可用（未配置或网络受限）；本地保存与导出仍可使用。";
       return;
     }
-    warn.style.display = "none";
+    var autoLoaded = false;
+    function autoLoad() {
+      if (autoLoaded) return;
+      autoLoaded = true;
+      cloudLoad();
+    }
     sb.auth.onAuthStateChange(function (event, session) {
       if (event === "SIGNED_OUT") { window.location.replace("login.html"); return; }
       setCloudLoggedIn(session && session.user);
+      if (session) autoLoad();
     });
     sb.auth.getSession().then(function (res) {
       var session = res && res.data && res.data.session;
       if (!session) { window.location.replace("login.html"); return; }
       setCloudLoggedIn(session.user);
-    });
-  }
-
-  function cloudSignUp() {
-    if (!sb) return;
-    var email = cloudEmail.value.trim(), password = cloudPassword.value;
-    if (!email || !password) { cloudStatus.textContent = "请先填写邮箱与密码。"; return; }
-    cloudStatus.textContent = "注册中…";
-    sb.auth.signUp({ email: email, password: password }).then(function (res) {
-      if (res.error) { cloudStatus.textContent = "注册失败：" + res.error.message; return; }
-      if (res.data && res.data.session) {
-        cloudStatus.textContent = "注册成功，已自动登录。";
-      } else {
-        cloudStatus.textContent = "注册成功，请到邮箱完成确认后再登录（或在 Supabase 后台关闭邮箱确认）。";
-      }
-    });
-  }
-
-  function cloudSignIn() {
-    if (!sb) return;
-    var email = cloudEmail.value.trim(), password = cloudPassword.value;
-    if (!email || !password) { cloudStatus.textContent = "请先填写邮箱与密码。"; return; }
-    cloudStatus.textContent = "登录中…";
-    sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
-      if (res.error) { cloudStatus.textContent = "登录失败：" + res.error.message; return; }
-      cloudStatus.textContent = "登录成功。";
+      autoLoad();
     });
   }
 
@@ -847,23 +795,20 @@
 
   function cloudLoad() {
     if (!sb) return;
-    cloudStatus.textContent = "从云端加载…";
+    cloudStatus.textContent = "正在从云端加载…";
     sb.auth.getUser().then(function (res) {
       if (res.error || !res.data || !res.data.user) { cloudStatus.textContent = "未登录，无法加载。"; return; }
       return sb.from(SUPABASE_TABLE).select("data, updated_at").eq("user_id", res.data.user.id).maybeSingle().then(function (r) {
         if (r.error) { cloudStatus.textContent = "加载失败：" + r.error.message; return; }
-        if (!r.data || !r.data.data) { cloudStatus.textContent = "云端暂无已保存的数据。"; return; }
+        if (!r.data || !r.data.data) { cloudStatus.textContent = "云端暂无已保存的数据，当前为本地 / 示例配置。"; return; }
         applyState(r.data.data);
         cloudStatus.textContent = "已从云端加载（" + new Date(r.data.updated_at).toLocaleString("zh-CN") + "）。";
       });
     });
   }
 
-  cloudSignUpBtn.addEventListener("click", cloudSignUp);
-  cloudSignInBtn.addEventListener("click", cloudSignIn);
   cloudSignOutBtn.addEventListener("click", cloudSignOut);
   cloudSaveBtn.addEventListener("click", cloudSave);
-  cloudLoadBtn.addEventListener("click", cloudLoad);
 
   renderFundRows();
   restoreLocal();

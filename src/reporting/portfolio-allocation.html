@@ -787,11 +787,13 @@
     }
     warn.style.display = "none";
     sb.auth.onAuthStateChange(function (event, session) {
+      if (event === "SIGNED_OUT") { window.location.replace("login.html"); return; }
       setCloudLoggedIn(session && session.user);
     });
     sb.auth.getSession().then(function (res) {
       var session = res && res.data && res.data.session;
-      setCloudLoggedIn(session && session.user);
+      if (!session) { window.location.replace("login.html"); return; }
+      setCloudLoggedIn(session.user);
     });
   }
 

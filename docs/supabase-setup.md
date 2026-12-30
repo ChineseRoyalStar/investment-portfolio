@@ -48,7 +48,7 @@ create policy "own snapshot delete" on public.portfolio_snapshots
 
 ## 四、填入配置并部署
 
-编辑 `src/reporting/portfolio-allocation.html` 顶部的常量：
+编辑以下三个文件顶部的常量（保持一致）：`src/reporting/login.html`、`src/reporting/portfolio-allocation.html`、`index.html`：
 
 ```js
 var SUPABASE_URL = "https://abcd1234.supabase.co";
@@ -58,7 +58,7 @@ var SUPABASE_PUBLISHABLE_KEY = "你的 publishable key（sb_publishable_...）";
 然后提交并推送到 `main`，GitHub Pages 会自动重新构建：
 
 ```bash
-git add src/reporting/portfolio-allocation.html
+git add index.html src/reporting/login.html src/reporting/portfolio-allocation.html
 git commit -m "接入 Supabase 云端同步"
 git push origin main
 ```
@@ -73,10 +73,10 @@ git push origin main
 
 ## 六、使用方式
 
-1. 打开页面，在“云端同步（Supabase）”卡片填入邮箱、密码。
-2. 首次使用点击 **注册**，之后点击 **登录**。
-3. 登录后点击 **保存到云端** 上传当前配置；在其他设备登录后点击 **从云端加载** 恢复。
-4. 未配置 Supabase 或未登录时，本地保存（浏览器 localStorage）与导出/导入 JSON/CSV 仍可正常使用。
+1. 打开站点先进入[登录页](../src/reporting/login.html)：首次使用切到「注册」创建账号，之后用邮箱密码登录；登录成功后自动进入配置计算器。
+2. 忘记密码可在登录页点击「忘记密码」，通过邮件链接设置新密码。
+3. 登录后在计算器的“云端同步（Supabase）”卡片点击 **保存到云端** 上传当前配置；在其他设备登录后点击 **从云端加载** 恢复。
+4. 未登录访问计算器会跳回登录页；认证服务不可用（未配置 / 网络受限）时，本地保存（浏览器 localStorage）与导出/导入 JSON/CSV 仍可正常使用。
 
 ## 中国大陆访问说明
 

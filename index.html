@@ -2,10 +2,47 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="refresh" content="0; url=src/reporting/portfolio-allocation.html" />
-<title>投资组合配置计算器</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>投资组合</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #070b16; color: #93a0b8;
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; }
+  a { color: #60a5fa; }
+</style>
 </head>
 <body>
-<p>正在跳转到 <a href="src/reporting/portfolio-allocation.html">投资组合配置计算器</a>…</p>
+<p id="msg">正在进入…</p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function () {
+  "use strict";
+  // Supabase 配置与 src/reporting/login.html 保持一致（见 docs/supabase-setup.md）
+  var SUPABASE_URL = "https://mgoeguaiefitjcmtobbh.supabase.co";
+  var SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tK3h5tMFdd_LMd1A2OhFGg_FxXTWsfy";
+  var LOGIN = "src/reporting/login.html";
+  var APP = "src/reporting/portfolio-allocation.html";
+  var done = false;
+  function go(url) { if (done) return; done = true; window.location.replace(url); }
+
+  var sb = null;
+  try {
+    if (window.supabase && window.supabase.createClient) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    }
+  } catch (e) { sb = null; }
+
+  if (!sb) {
+    // 认证服务不可用时保持离线本地模式可用
+    go(APP);
+    return;
+  }
+  sb.auth.getSession().then(function (res) {
+    var session = res && res.data && res.data.session;
+    go(session ? APP : LOGIN);
+  }).catch(function () { go(LOGIN); });
+  setTimeout(function () { go(LOGIN); }, 5000);
+})();
+</script>
+<noscript><p>请启用 JavaScript，或直接打开 <a href="src/reporting/login.html">登录页</a> / <a href="src/reporting/portfolio-allocation.html">配置计算器</a>。</p></noscript>
 </body>
 </html>

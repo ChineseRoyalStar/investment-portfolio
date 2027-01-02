@@ -37,6 +37,32 @@ create policy "own snapshot delete" on public.portfolio_snapshots
 
 每个用户仅有一行（以 `user_id` 为主键），保存时执行 upsert 覆盖。
 
+### 云端备份历史表（云端备份 / 云端恢复）
+
+「云端备份」每次点击追加一条历史记录，「云端恢复」弹窗列出最近 10 次备份供选择还原。在同一 SQL Editor 中继续执行：
+
+```sql
+create table if not exists public.portfolio_backups (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  data       jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists portfolio_backups_user_time
+  on public.portfolio_backups (user_id, created_at desc);
+
+alter table public.portfolio_backups enable row level security;
+
+create policy "own backups select" on public.portfolio_backups
+  for select using (auth.uid() = user_id);
+
+create policy "own backups insert" on public.portfolio_backups
+  for insert with check (auth.uid() = user_id);
+```
+
+备份记录只增不改（无 update / delete 策略）；恢复列表按 `created_at` 倒序取前 10 条。
+
 ## 三、获取 URL 与 anon key
 
 进入 **Settings → API**：
@@ -80,7 +106,8 @@ git push origin main
 1. 打开站点先进入[登录页](../src/reporting/login.html)：首次使用切到「注册」创建账号，之后用邮箱密码登录；登录成功后自动进入配置计算器。
 2. 忘记密码可在登录页点击「忘记密码」，通过邮件链接设置新密码。
 3. 登录后计算器自动从云端恢复配置；在「保存与导出」卡片点击 **保存到云端** 上传当前配置，其他设备登录后自动加载。「退出登录」也在该卡片。
-4. 未登录访问计算器会跳回登录页；认证服务不可用（未配置 / 网络受限）时，本地保存（浏览器 localStorage）与导出/导入 JSON/CSV 仍可正常使用。
+4. **云端备份**：每次点击把当前配置追加为一条云端历史记录（不影响「保存到云端」的同步数据）。**云端恢复**：弹窗列出最近 10 次备份（时间、总资产、基金数），点击某条的「恢复」并确认后覆盖当前页面配置。
+5. 未登录访问计算器会跳回登录页；认证服务不可用（未配置 / 网络受限）时，本地保存（浏览器 localStorage）与导出/导入 JSON/CSV 仍可正常使用。
 
 ## 中国大陆访问说明
 

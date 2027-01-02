@@ -160,6 +160,15 @@
   .modal input[type="number"] { width: 100%; }
   .modal input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
   .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+  .backup-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .backup-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .backup-item:last-child { border-bottom: none; }
+  .backup-item .meta { flex: 1; min-width: 0; }
+  .backup-item .time { font-weight: 600; }
+  .backup-item .desc { color: var(--muted); font-size: 12px; }
+  .backup-item button { padding: 5px 12px; font-size: 13px; }
+  .backup-empty { padding: 18px 14px; color: var(--muted); font-size: 13px; text-align: center; }
 </style>
 </head>
 <body>
@@ -271,9 +280,11 @@
   <!-- 保存与导出 -->
   <section class="card">
     <h2>保存与导出</h2>
-    <p class="sub">登录后自动从云端恢复配置（按用户隔离，RLS）。可保存到云端同步至其他设备，或导出本地文件、保存到浏览器。</p>
+    <p class="sub">登录后自动从云端恢复配置（按用户隔离，RLS）。可保存到云端同步至其他设备；云端备份保留历史记录，可随时恢复最近 10 次备份。也可导出本地文件、保存到浏览器。</p>
     <div class="toolbar">
       <button id="cloudSave" class="primary" disabled>保存到云端</button>
+      <button id="cloudBackup" disabled>云端备份</button>
+      <button id="cloudRestore" disabled>云端恢复</button>
       <button id="exportJson">导出 JSON</button>
       <button id="exportCsv">导出 CSV</button>
       <button id="importJson">导入 JSON</button>
@@ -313,6 +324,17 @@
   </div>
 </div>
 
+<div class="modal-mask" id="backupMask" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+    <h3 id="backupTitle">云端恢复</h3>
+    <p class="sub" style="margin:0 0 12px">选择一条备份进行还原，仅显示最近 10 次备份记录。</p>
+    <div id="backupList" class="backup-list"></div>
+    <div class="modal-actions">
+      <button id="backupClose">关闭</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function () {
@@ -324,6 +346,8 @@
   var SUPABASE_URL = "https://mgoeguaiefitjcmtobbh.supabase.co";
   var SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tK3h5tMFdd_LMd1A2OhFGg_FxXTWsfy";
   var SUPABASE_TABLE = "portfolio_snapshots";
+  var SUPABASE_BACKUP_TABLE = "portfolio_backups";
+  var BACKUP_LIST_LIMIT = 10;
   var sb = null;
   try {
     if (SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && window.supabase && window.supabase.createClient) {
@@ -841,11 +865,15 @@
   // ---- Supabase 云端同步（登录后自动加载） ----
   var cloudStatus = document.getElementById("cloudStatus");
   var cloudSaveBtn = document.getElementById("cloudSave");
+  var cloudBackupBtn = document.getElementById("cloudBackup");
+  var cloudRestoreBtn = document.getElementById("cloudRestore");
   var cloudSignOutBtn = document.getElementById("cloudSignOut");
 
   function setCloudLoggedIn(user) {
     var logged = !!user;
     cloudSaveBtn.disabled = !logged || !sb;
+    cloudBackupBtn.disabled = !logged || !sb;
+    cloudRestoreBtn.disabled = !logged || !sb;
     cloudSignOutBtn.style.display = logged ? "" : "none";
     if (logged && !cloudStatus.textContent) {
       cloudStatus.textContent = "已登录：" + (user.email || user.id) + "。";
@@ -855,6 +883,8 @@
   function cloudInit() {
     if (!sb) {
       cloudSaveBtn.disabled = true;
+      cloudBackupBtn.disabled = true;
+      cloudRestoreBtn.disabled = true;
       cloudSignOutBtn.style.display = "none";
       cloudStatus.textContent = "云端同步不可用（未配置或网络受限）；本地保存与导出仍可使用。";
       return;
@@ -914,8 +944,89 @@
     });
   }
 
+  // ---- 云端备份 / 恢复 ----
+  var backupMask = document.getElementById("backupMask");
+  var backupListEl = document.getElementById("backupList");
+
+  function cloudBackup() {
+    if (!sb) return;
+    cloudStatus.textContent = "正在备份到云端…";
+    sb.auth.getUser().then(function (res) {
+      if (res.error || !res.data || !res.data.user) { cloudStatus.textContent = "未登录，无法备份。"; return; }
+      var state = currentState();
+      return sb.from(SUPABASE_BACKUP_TABLE).insert({
+        user_id: res.data.user.id,
+        data: state
+      }).then(function (r) {
+        if (r.error) { cloudStatus.textContent = "备份失败：" + r.error.message; return; }
+        cloudStatus.textContent = "已备份到云端（" + new Date(state.savedAt).toLocaleString("zh-CN") + "）。";
+      });
+    });
+  }
+
+  function backupEmpty(text) {
+    backupListEl.innerHTML = '<div class="backup-empty">' + esc(text) + "</div>";
+  }
+
+  function openBackupList() {
+    if (!sb) return;
+    backupMask.hidden = false;
+    document.getElementById("backupClose").focus();
+    backupEmpty("正在加载备份记录…");
+    sb.auth.getUser().then(function (res) {
+      if (res.error || !res.data || !res.data.user) { backupEmpty("未登录，无法加载备份记录。"); return; }
+      return sb.from(SUPABASE_BACKUP_TABLE).select("id, data, created_at")
+        .eq("user_id", res.data.user.id)
+        .order("created_at", { ascending: false })
+        .limit(BACKUP_LIST_LIMIT)
+        .then(function (r) {
+          if (r.error) { backupEmpty("加载备份记录失败：" + r.error.message); return; }
+          renderBackups(r.data || []);
+        });
+    });
+  }
+
+  function renderBackups(rows) {
+    if (!rows.length) { backupEmpty("云端暂无备份记录。"); return; }
+    backupListEl.innerHTML = "";
+    rows.forEach(function (row) {
+      var st = row.data || {};
+      var fundCount = Array.isArray(st.funds) ? st.funds.length : 0;
+      var desc = "总资产 " + num(st.total).toLocaleString("zh-CN") + " " + (st.currency || "") + " · " + fundCount + " 只基金";
+      var item = document.createElement("div");
+      item.className = "backup-item";
+      item.innerHTML =
+        '<div class="meta"><div class="time">' + esc(new Date(row.created_at).toLocaleString("zh-CN")) + "</div>" +
+        '<div class="desc">' + esc(desc) + "</div></div>";
+      var btn = document.createElement("button");
+      btn.textContent = "恢复";
+      btn.addEventListener("click", function () { restoreBackup(row); });
+      item.appendChild(btn);
+      backupListEl.appendChild(item);
+    });
+  }
+
+  function restoreBackup(row) {
+    if (!confirm("恢复该备份将覆盖当前页面配置，确定继续？")) return;
+    try {
+      applyState(row.data);
+    } catch (e) {
+      alert("恢复失败：" + e.message);
+      return;
+    }
+    backupMask.hidden = true;
+    cloudStatus.textContent = "已恢复云端备份（" + new Date(row.created_at).toLocaleString("zh-CN") + "）。";
+  }
+
+  function closeBackupList() { backupMask.hidden = true; }
+  document.getElementById("backupClose").addEventListener("click", closeBackupList);
+  backupMask.addEventListener("click", function (e) { if (e.target === backupMask) closeBackupList(); });
+  backupMask.addEventListener("keydown", function (e) { if (e.key === "Escape") closeBackupList(); });
+
   cloudSignOutBtn.addEventListener("click", cloudSignOut);
   cloudSaveBtn.addEventListener("click", cloudSave);
+  cloudBackupBtn.addEventListener("click", cloudBackup);
+  cloudRestoreBtn.addEventListener("click", openBackupList);
 
   renderFundRows();
   restoreLocal();
